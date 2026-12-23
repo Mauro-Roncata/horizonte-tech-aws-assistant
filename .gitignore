@@ -1,0 +1,20 @@
+# Ambientes e cache Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Credenciais e variáveis locais
+.env
+*.pem
+*.key
+.aws/
+
+# Sistema operacional e IDEs
+.DS_Store
+.idea/
+.vscode/
+
+# Dados locais temporários (insumos originais não precisam subir se forem grandes)
+dados_locais/
