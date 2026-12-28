@@ -1,0 +1,27 @@
+{
+  "Bucket": "horizonte-tech-datalake-839937205416",
+  "Region": "us-east-1",
+  "EventNotification": {
+    "Events": [
+      "s3:ObjectCreated:*"
+    ],
+    "Filter": {
+      "Key": {
+        "FilterRules": [
+          {
+            "Name": "prefix",
+            "Value": "raw/"
+          }
+        ]
+      }
+    },
+    "LambdaFunctionArn": "arn:aws:lambda:us-east-1:839937205416:function:horizonte-ingestao-raw"
+  },
+  "LambdaConfiguration": {
+    "Runtime": "python3.15",
+    "MemoryMB": 128,
+    "TimeoutSeconds": 15,
+    "ExecutionRole": "horizonte-role-lambda-ingestao",
+    "ControlPrefix": "trusted/controle_ingestao/"
+  }
+}
