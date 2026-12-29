@@ -2,11 +2,33 @@ import io
 import re
 import boto3
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 BUCKET = "horizonte-tech-datalake-839937205416"
 PREFIXO_RAW = "raw"
 PREFIXO_TRUSTED_DOCS = "trusted/documentos"
 PREFIXO_TRUSTED_CHUNKS = "trusted/chunks"
+
+SCHEMA_DOCUMENTOS = pa.schema(
+    [
+        ("doc_id", pa.string()),
+        ("titulo", pa.string()),
+        ("area_responsavel", pa.string()),
+        ("vigencia_inicio", pa.date32()),
+        ("versao", pa.string()),
+        ("status", pa.string()),
+        ("arquivo", pa.string()),
+    ]
+)
+
+SCHEMA_CHUNKS_PARTICAO = pa.schema(
+    [
+        ("doc_id", pa.string()),
+        ("secao", pa.string()),
+        ("texto", pa.string()),
+    ]
+)
 
 s3 = boto3.client("s3", region_name="us-east-1")
 
@@ -35,9 +57,10 @@ def extrair_secoes_markdown(conteudo_md: str) -> list[tuple[str, str]]:
     return secoes
 
 
-def gravar_parquet_s3(df: pd.DataFrame, chave: str) -> int:
+def gravar_parquet_s3(df: pd.DataFrame, chave: str, schema: pa.Schema) -> int:
+    tabela = pa.Table.from_pandas(df, schema=schema, preserve_index=False)
     buffer = io.BytesIO()
-    df.to_parquet(buffer, index=False, engine="pyarrow")
+    pq.write_table(tabela, buffer)
     dados = buffer.getvalue()
     s3.put_object(
         Bucket=BUCKET,
@@ -53,9 +76,13 @@ def main():
     csv_bytes = ler_objeto_s3(f"{PREFIXO_RAW}/metadados.csv")
     df_docs = pd.read_csv(io.BytesIO(csv_bytes), dtype=str)
 
-    # Limpa espacos acidentais nas extremidades mantendo os valores originais
     for col in df_docs.columns:
         df_docs[col] = df_docs[col].str.strip()
+
+    # Tratamento de qualidade (Parte 3): tipagem explicita de vigencia_inicio como date
+    df_docs["vigencia_inicio"] = pd.to_datetime(
+        df_docs["vigencia_inicio"], format="%Y-%m-%d", errors="raise"
+    ).dt.date
 
     print(f"Colunas de documentos ({len(df_docs.columns)}): {list(df_docs.columns)}")
     print(f"Total de documentos: {len(df_docs)}")
@@ -91,17 +118,16 @@ def main():
     print("Chunks por status:", df_chunks["status"].value_counts(dropna=False).to_dict())
     print("-" * 60)
 
-    print("3. Gravando tabela documentos em Parquet na zona trusted...")
+    print("3. Gravando tabela documentos em Parquet (com vigencia_inicio = date32) na zona trusted...")
     chave_docs = f"{PREFIXO_TRUSTED_DOCS}/documentos.parquet"
-    bytes_docs = gravar_parquet_s3(df_docs, chave_docs)
+    bytes_docs = gravar_parquet_s3(df_docs, chave_docs, SCHEMA_DOCUMENTOS)
     print(f"  Gravado: s3://{BUCKET}/{chave_docs} ({bytes_docs} bytes)")
 
     print("4. Gravando tabela chunks particionada por status em Parquet na zona trusted...")
     for status_val, grupo in df_chunks.groupby("status", dropna=False):
-        # Remove a coluna 'status' de dentro do Parquet pois ela vira chave de particao Hive
         df_particao = grupo.drop(columns=["status"]).reset_index(drop=True)
         chave_particao = f"{PREFIXO_TRUSTED_CHUNKS}/status={status_val}/chunks.parquet"
-        bytes_part = gravar_parquet_s3(df_particao, chave_particao)
+        bytes_part = gravar_parquet_s3(df_particao, chave_particao, SCHEMA_CHUNKS_PARTICAO)
         print(
             f"  Gravado: s3://{BUCKET}/{chave_particao} "
             f"({len(df_particao)} linhas, {bytes_part} bytes)"
