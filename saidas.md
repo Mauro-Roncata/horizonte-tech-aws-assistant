@@ -4,18 +4,18 @@
 
 ### Bucket S3 e prefixos (zonas)
 
-- Conta AWS: `839937205416`
-- Regiao: `us-east-1` (Estados Unidos - Norte da Virginia)
-- Bucket: `horizonte-tech-datalake-839937205416`
-- Prefixos criados: `raw/`, `trusted/`, `refined/`
-- Configuracoes do bucket: tipo General purpose (Global namespace), ACLs desabilitadas (Object Ownership), Block all public access ativado, versionamento desabilitado, criptografia padrao SSE-S3 e classe de armazenamento Standard.
+* Conta AWS: `839937205416`
+* Regiao: `us-east-1` (Estados Unidos - Norte da Virginia)
+* Bucket: `horizonte-tech-datalake-839937205416`
+* Prefixos criados: `raw/`, `trusted/`, `refined/`
+* Configuracoes do bucket: tipo General purpose (Global namespace), ACLs desabilitadas (Object Ownership), Block all public access ativado, versionamento desabilitado, criptografia padrao SSE-S3 e classe de armazenamento Standard.
 
 ### Role e politica IAM minima
 
-- Role IAM: `horizonte-role-lambda-ingestao`
-- Entidade confiavel (Trust Policy): servico `lambda.amazonaws.com`
-- Politica gerenciada pelo cliente anexada: `horizonte-policy-lambda-ingestao`
-- Arquivo no repositorio: `infra/iam-policy-lambda-ingestao.json`
+* Role IAM: `horizonte-role-lambda-ingestao`
+* Entidade confiavel (Trust Policy): servico `lambda.amazonaws.com`
+* Politica gerenciada pelo cliente anexada: `horizonte-policy-lambda-ingestao`
+* Arquivo no repositorio: `infra/iam-policy-lambda-ingestao.json`
 
 ```json
 {
@@ -57,18 +57,18 @@
 
 ### Justificativa de cada permissao
 
-- `logs:CreateLogGroup` em `arn:aws:logs:us-east-1:839937205416:log-group:/aws/lambda/horizonte-ingestao-raw`: permite a funcao Lambda criar exclusivamente o seu proprio grupo de logs no CloudWatch na primeira execucao.
-- `logs:CreateLogStream` e `logs:PutLogEvents` em `arn:aws:logs:us-east-1:839937205416:log-group:/aws/lambda/horizonte-ingestao-raw:*`: permitem criar streams e gravar os registros de metadados e status de execucao apenas dentro do log group da funcao.
-- `s3:GetObject` em `arn:aws:s3:::horizonte-tech-datalake-839937205416/raw/*`: concede somente leitura dos objetos enviados a zona `raw/`, sem autorizar escrita, listagem ampla do bucket ou exclusao.
-- `s3:GetObject` e `s3:PutObject` em `arn:aws:s3:::horizonte-tech-datalake-839937205416/trusted/controle_ingestao/*`: permitem consultar e gravar o manifesto de controle de idempotencia em um prefixo isolado da zona `trusted/`, sem permitir escrita em `raw/` ou `refined/` e sem conceder `s3:DeleteObject`.
+* `logs:CreateLogGroup` em `arn:aws:logs:us-east-1:839937205416:log-group:/aws/lambda/horizonte-ingestao-raw`: permite a funcao Lambda criar exclusivamente o seu proprio grupo de logs no CloudWatch na primeira execucao.
+* `logs:CreateLogStream` e `logs:PutLogEvents` em `arn:aws:logs:us-east-1:839937205416:log-group:/aws/lambda/horizonte-ingestao-raw:*`: permitem criar streams e gravar os registros de metadados e status de execucao apenas dentro do log group da funcao.
+* `s3:GetObject` em `arn:aws:s3:::horizonte-tech-datalake-839937205416/raw/*`: concede somente leitura dos objetos enviados a zona `raw/`, sem autorizar escrita, listagem ampla do bucket ou exclusao.
+* `s3:GetObject` e `s3:PutObject` em `arn:aws:s3:::horizonte-tech-datalake-839937205416/trusted/controle_ingestao/*`: permitem consultar e gravar o manifesto de controle de idempotencia em um prefixo isolado da zona `trusted/`, sem permitir escrita em `raw/` ou `refined/` e sem conceder `s3:DeleteObject`.
 
 ### Resultado do teste de acesso negado
 
-- Funcao executada: `horizonte-ingestao-raw` (runtime Python 3.15, role `horizonte-role-lambda-ingestao`).
-- Acoes fora da politica testadas:
+* Funcao executada: `horizonte-ingestao-raw` (runtime Python 3.15, role `horizonte-role-lambda-ingestao`).
+* Acoes fora da politica testadas:
   1. `s3:PutObject` em `refined/teste-acesso-negado.txt`
   2. `s3:DeleteObject` em `raw/teste-acesso-negado.txt`
-- Estado obtido: ambas as tentativas foram bloqueadas pela AWS com erro `AccessDenied` (HTTP `403`), confirmando que a politica impede escrita fora do prefixo autorizado e qualquer exclusao de objetos.
+* Estado obtido: ambas as tentativas foram bloqueadas pela AWS com erro `AccessDenied` (HTTP `403`), confirmando que a politica impede escrita fora do prefixo autorizado e qualquer exclusao de objetos.
 
 Resposta retornada pela execucao:
 
@@ -102,25 +102,23 @@ END RequestId: 8a8a33b3-8b1a-4479-b048-33bc2d25a135
 REPORT RequestId: 8a8a33b3-8b1a-4479-b048-33bc2d25a135 Duration: 591.14 ms Billed Duration: 1228 ms Memory Size: 128 MB Max Memory Used: 97 MB Init Duration: 636.56 ms
 ```
 
----
-
 ## Parte 1: Ingestao por evento
 
 ### Configuracao do evento S3 e da funcao Lambda
 
-- Bucket de origem: `horizonte-tech-datalake-839937205416` (`us-east-1`)
-- Tipo de evento configurado: `s3:ObjectCreated:*` (`All object create events`)
-- Filtro de prefixo: `raw/` (sem filtro de sufixo, para capturar `.csv` e `.md`)
-- Destino: funcao AWS Lambda `horizonte-ingestao-raw` (runtime Python 3.15, memoria 128 MB, timeout 15 s, role `horizonte-role-lambda-ingestao`)
-- Estrategia de idempotencia: escrita condicional atomica no S3 (`IfNoneMatch="*"`) de um manifesto JSON por arquivo em `trusted/controle_ingestao/` com hash `SHA-256` do conteudo. Em caso de `PreconditionFailed`, a funcao compara o hash atual com o manifesto ja salvo e ignora o reprocessamento sem duplicar nem sobrescrever registros.
-- Log group no CloudWatch: `/aws/lambda/horizonte-ingestao-raw`
-- Arquivos no repositorio: `src/lambda_ingestao_raw.py` e `infra/s3-trigger-config.json`
+* Bucket de origem: `horizonte-tech-datalake-839937205416` (`us-east-1`)
+* Tipo de evento configurado: `s3:ObjectCreated:*` (`All object create events`)
+* Filtro de prefixo: `raw/` (sem filtro de sufixo, para capturar `.csv` e `.md`)
+* Destino: funcao AWS Lambda `horizonte-ingestao-raw` (runtime Python 3.15, memoria 128 MB, timeout 15 s, role `horizonte-role-lambda-ingestao`)
+* Estrategia de idempotencia: escrita condicional atomica no S3 (`IfNoneMatch="*"`) de um manifesto JSON por arquivo em `trusted/controle_ingestao/` com hash `SHA-256` do conteudo. Em caso de `PreconditionFailed`, a funcao compara o hash atual com o manifesto ja salvo e ignora o reprocessamento sem duplicar nem sobrescrever registros.
+* Log group no CloudWatch: `/aws/lambda/horizonte-ingestao-raw`
+* Arquivos no repositorio: `src/lambda_ingestao_raw.py` e `infra/s3-trigger-config.json`
 
 ### Carga inicial dos 13 arquivos na zona raw/
 
-- Arquivos enviados: `metadados.csv` e os 12 documentos `.md` do corpus da Horizonte Tech (incluindo `POL-004_home_office_v1_REVOGADA.md`, preservando a zona `raw/` fiel a origem).
-- Periodo da execucao no CloudWatch: `2026-12-28T19:17:09.030Z` a `2026-12-28T19:17:13.180Z` (`16:17:09` a `16:17:14` em `UTC-03:00`).
-- Resultado observado: 13 registros com `"status_processamento": "INGESTAO_NOVA"` e `"duplicado": false`, gerando exatamente 13 manifestos `.json` em `trusted/controle_ingestao/`.
+* Arquivos enviados: `metadados.csv` e os 12 documentos `.md` do corpus da Horizonte Tech (incluindo `POL-004_home_office_v1_REVOGADA.md`, preservando a zona `raw/` fiel a origem).
+* Periodo da execucao no CloudWatch: `2026-12-28T19:17:09.030Z` a `2026-12-28T19:17:13.180Z` (`16:17:09` a `16:17:14` em `UTC-03:00`).
+* Resultado observado: 13 registros com `"status_processamento": "INGESTAO_NOVA"` e `"duplicado": false`, gerando exatamente 13 manifestos `.json` em `trusted/controle_ingestao/`.
 
 Lista dos 13 arquivos ingeridos em `raw/` e respectivos manifestos criados em `trusted/controle_ingestao/`:
 
@@ -177,9 +175,9 @@ Amostra dos logs de execucao no CloudWatch (carga inicial):
 
 ### Teste de reprocessamento e prova de idempotencia
 
-- Acao executada: reenvio dos 13 arquivos originais para `raw/` em `2026-12-28T19:32:58Z` a `2026-12-28T19:33:03Z` (`16:32:58` a `16:33:03` em `UTC-03:00`), com o mesmo nome e conteudo.
-- Resultado observado no CloudWatch: todos os 13 arquivos retornaram `"status_processamento": "REPROCESSAMENTO_IDEMPOTENTE_IGNORADO"` e `"duplicado": true`, preservando o campo `ingestao_original_utc` da primeira carga.
-- Confirmacao no S3: a pasta `trusted/controle_ingestao/` manteve exatamente 13 objetos `.json` e preservou os horarios de `Last modified` da carga original (`16:17:09` a `16:17:14` em `UTC-03:00`), comprovando que o reenvio nao duplicou nem sobrescreveu os manifestos.
+* Acao executada: reenvio dos 13 arquivos originais para `raw/` em `2026-12-28T19:32:58Z` a `2026-12-28T19:33:03Z` (`16:32:58` a `16:33:03` em `UTC-03:00`), com o mesmo nome e conteudo.
+* Resultado observado no CloudWatch: todos os 13 arquivos retornaram `"status_processamento": "REPROCESSAMENTO_IDEMPOTENTE_IGNORADO"` e `"duplicado": true`, preservando o campo `ingestao_original_utc` da primeira carga.
+* Confirmacao no S3: a pasta `trusted/controle_ingestao/` manteve exatamente 13 objetos `.json` e preservou os horarios de `Last modified` da carga original (`16:17:09` a `16:17:14` em `UTC-03:00`), comprovando que o reenvio nao duplicou nem sobrescreveu os manifestos.
 
 Amostra dos logs de execucao no CloudWatch (reprocessamento):
 
@@ -221,21 +219,19 @@ Amostra dos logs de execucao no CloudWatch (reprocessamento):
 ]
 ```
 
----
-
 ## Parte 2: Catalogo e consultas
 
 ### Pipeline raw -> trusted e AWS Glue Data Catalog
 
-- Script ETL local (trade-off de custo zero frente a um AWS Glue Job): `src/etl_raw_to_trusted.py`
-- Arquivos Parquet gerados na zona `trusted/`:
-  - `s3://horizonte-tech-datalake-839937205416/trusted/documentos/documentos.parquet` (12 linhas, 5.382 bytes)
-  - `s3://horizonte-tech-datalake-839937205416/trusted/chunks/status=vigente/chunks.parquet` (43 linhas, 7.346 bytes)
-  - `s3://horizonte-tech-datalake-839937205416/trusted/chunks/status=revogada/chunks.parquet` (3 linhas, 2.932 bytes)
-- Database no Glue Data Catalog: `horizonte_tech_db` (`us-east-1`)
-- Crawler utilizado: `horizonte-crawler-trusted` (agendamento On demand, executado uma unica vez para catalogar `trusted/documentos/` e `trusted/chunks/`, mantendo `trusted/controle_ingestao/` fora do catalogo)
-- Destino de resultados do Athena: `s3://horizonte-tech-datalake-839937205416/refined/athena-results/`
-- Nota sobre a coluna de particao: ao gravar os arquivos Parquet de `chunks`, a coluna `status` foi removida de dentro do arquivo para ser inferida exclusivamente pelo prefixo Hive (`status=vigente/` e `status=revogada/`), evitando duplicidade de coluna no Glue e no Athena.
+* Script ETL local (trade-off de custo zero frente a um AWS Glue Job): `src/etl_raw_to_trusted.py`
+* Arquivos Parquet gerados na zona `trusted/`:
+  * `s3://horizonte-tech-datalake-839937205416/trusted/documentos/documentos.parquet` (12 linhas, 5.382 bytes)
+  * `s3://horizonte-tech-datalake-839937205416/trusted/chunks/status=vigente/chunks.parquet` (43 linhas, 7.346 bytes)
+  * `s3://horizonte-tech-datalake-839937205416/trusted/chunks/status=revogada/chunks.parquet` (3 linhas, 2.932 bytes)
+* Database no Glue Data Catalog: `horizonte_tech_db` (`us-east-1`)
+* Crawler utilizado: `horizonte-crawler-trusted` (agendamento On demand, executado uma unica vez para catalogar `trusted/documentos/` e `trusted/chunks/`, mantendo `trusted/controle_ingestao/` fora do catalogo)
+* Destino de resultados do Athena: `s3://horizonte-tech-datalake-839937205416/refined/athena-results/`
+* Nota sobre a coluna de particao: ao gravar os arquivos Parquet de `chunks`, a coluna `status` foi removida de dentro do arquivo para ser inferida exclusivamente pelo prefixo Hive (`status=vigente/` e `status=revogada/`), evitando duplicidade de coluna no Glue e no Athena.
 
 ### Esquemas das tabelas catalogadas (`DESCRIBE`)
 
@@ -276,7 +272,7 @@ GROUP BY area_responsavel, status
 ORDER BY total_documentos DESC, area_responsavel;
 ```
 
-- Engine: Athena v3 | Time in queue: `104 ms` | Run time: `443 ms` | Data scanned: `0.26 KB` | Linhas retornadas: `5` (soma: `12` documentos)
+* Engine: Athena v3 | Time in queue: `104 ms` | Run time: `443 ms` | Data scanned: `0.26 KB` | Linhas retornadas: `5` (soma: `12` documentos)
 
 | area_responsavel | status | total_documentos |
 | :--- | :--- | ---: |
@@ -284,7 +280,7 @@ ORDER BY total_documentos DESC, area_responsavel;
 | Compliance | vigente | 1 |
 | Financeiro | vigente | 1 |
 | Pessoas e Cultura | revogada | 1 |
-| Segurança da Informação | vigente | 1 |
+| Seguranca da Informacao | vigente | 1 |
 
 ### Consulta 2: JOIN entre documentos e chunks vigentes (`sql/02_join_documentos_chunks_vigentes.sql`)
 
@@ -303,21 +299,21 @@ GROUP BY d.doc_id, d.titulo, d.area_responsavel, c.status
 ORDER BY d.doc_id;
 ```
 
-- Engine: Athena v3 | Time in queue: `94 ms` | Run time: `893 ms` | Data scanned: `1.80 KB` | Linhas retornadas: `11` (soma: `43` secoes vigentes; `POL-004` excluido)
+* Engine: Athena v3 | Time in queue: `94 ms` | Run time: `893 ms` | Data scanned: `1.80 KB` | Linhas retornadas: `11` (soma: `43` secoes vigentes; `POL-004` excluido)
 
 | doc_id | titulo | area_responsavel | status | total_secoes |
 | :--- | :--- | :--- | :--- | ---: |
 | FAQ-001 | Perguntas Frequentes de Novos Colaboradores | Pessoas e Cultura | vigente | 6 |
-| POL-001 | Política de Onboarding | Pessoas e Cultura | vigente | 3 |
-| POL-002 | Política de Férias | Pessoas e Cultura | vigente | 4 |
-| POL-003 | Política de Benefícios | Pessoas e Cultura | vigente | 4 |
-| POL-005 | Política de Trabalho Híbrido (versão 2) | Pessoas e Cultura | vigente | 3 |
-| POL-006 | Política de Reembolso de Despesas | Financeiro | vigente | 4 |
-| POL-007 | Política de Avaliação de Desempenho | Pessoas e Cultura | vigente | 4 |
-| POL-008 | Política de Desligamento | Pessoas e Cultura | vigente | 4 |
-| POL-009 | Política de Segurança da Informação | Segurança da Informação | vigente | 4 |
-| POL-010 | Política de Treinamento e Desenvolvimento | Pessoas e Cultura | vigente | 3 |
-| POL-011 | Código de Conduta e Canal de Denúncias | Compliance | vigente | 4 |
+| POL-001 | Politica de Onboarding | Pessoas e Cultura | vigente | 3 |
+| POL-002 | Politica de Ferias | Pessoas e Cultura | vigente | 4 |
+| POL-003 | Politica de Beneficios | Pessoas e Cultura | vigente | 4 |
+| POL-005 | Politica de Trabalho Hibrido (versao 2) | Pessoas e Cultura | vigente | 3 |
+| POL-006 | Politica de Reembolso de Despesas | Financeiro | vigente | 4 |
+| POL-007 | Politica de Avaliacao de Desempenho | Pessoas e Cultura | vigente | 4 |
+| POL-008 | Politica de Desligamento | Pessoas e Cultura | vigente | 4 |
+| POL-009 | Politica de Seguranca da Informacao | Seguranca da Informacao | vigente | 4 |
+| POL-010 | Politica de Treinamento e Desenvolvimento | Pessoas e Cultura | vigente | 3 |
+| POL-011 | Codigo de Conduta e Canal de Denuncias | Compliance | vigente | 4 |
 
 ### Consulta 3: comparativo sem e com filtro de particao (`sql/03_comparativo_particao_chunks.sql`)
 
@@ -358,7 +354,7 @@ Amostra das 3 secoes presentes apenas na execucao 3A (excluidas pela poda de par
 
 | doc_id | secao | status | tamanho_caracteres |
 | :--- | :--- | :--- | ---: |
-| POL-004 | Auxílio | revogada | 72 |
+| POL-004 | Auxilio | revogada | 72 |
 | POL-004 | Equipamento | revogada | 108 |
 | POL-004 | Regra de trabalho remoto | revogada | 122 |
 
@@ -366,29 +362,27 @@ Amostra das primeiras linhas comuns retornadas em 3A e 3B (total de 43 secoes vi
 
 | doc_id | secao | status | tamanho_caracteres |
 | :--- | :--- | :--- | ---: |
-| FAQ-001 | Como peço reembolso? | vigente | 65 |
+| FAQ-001 | Como peco reembolso? | vigente | 65 |
 | FAQ-001 | Posso trabalhar remoto todos os dias? | vigente | 75 |
-| FAQ-001 | Posso usar ferramentas de inteligência artificial no trabalho? | vigente | 124 |
+| FAQ-001 | Posso usar ferramentas de inteligencia artificial no trabalho? | vigente | 124 |
 | FAQ-001 | Quando recebo meus acessos? | vigente | 52 |
-| FAQ-001 | Quando recebo o vale-refeição? | vigente | 49 |
-| FAQ-001 | Quem é o meu buddy? | vigente | 73 |
+| FAQ-001 | Quando recebo o vale-refeicao? | vigente | 49 |
+| FAQ-001 | Quem e o meu buddy? | vigente | 73 |
 | POL-001 | Objetivo | vigente | 94 |
 | POL-001 | Primeira semana | vigente | 357 |
-| POL-001 | Primeiro mês | vigente | 278 |
+| POL-001 | Primeiro mes | vigente | 278 |
 
 ### Justificativa da coluna de particao
 
 A coluna `status` foi escolhida como chave de particao pelo padrao de consulta do dominio: o assistente e as consultas operacionais acessam prioritariamente documentos com `status = 'vigente'`, mantendo politicas revogadas (como `POL-004`) armazenadas para auditoria sem contamina-las no consumo padrao. Mesmo no corpus sintetico pequeno (12 documentos e 46 secoes), o filtro `WHERE status = 'vigente'` reduziu os dados varridos em `0.79 KB` (`13,76%`) ao evitar a leitura do arquivo da particao `status=revogada/`. Alem disso, `status` possui baixa cardinalidade (`vigente` e `revogada`), evitando o problema de excesso de pequenos arquivos que ocorreria ao particionar por uma coluna de alta cardinalidade como `doc_id`. Em um cenario com grande historico de politicas substituidas ao longo dos anos, a poda de particao tende a gerar economia proporcionalmente maior em bytes varridos e custo no Athena.
 
----
-
 ## Parte 3: Qualidade e reconciliacao
 
 ### Script de auditoria automatizada
 
-- Arquivo no repositorio: `src/qualidade_reconciliacao.py`
-- Escopo verificado: zona `raw/` (origem: `metadados.csv` e 12 documentos `.md`), zona `trusted/` (arquivos Parquet `documentos` e `chunks`) e metadados do AWS Glue Data Catalog (`horizonte_tech_db`).
-- Dimensoes de qualidade checadas:
+* Arquivo no repositorio: `src/qualidade_reconciliacao.py`
+* Escopo verificado: zona `raw/` (origem: `metadados.csv` e 12 documentos `.md`), zona `trusted/` (arquivos Parquet `documentos` e `chunks`) e metadados do AWS Glue Data Catalog (`horizonte_tech_db`).
+* Dimensoes de qualidade checadas:
   1. Contagem de registros (esperado: `12` documentos e `46` chunks).
   2. Valores nulos e strings vazias em todas as colunas de `documentos` e `chunks`.
   3. Duplicidade (`doc_id` em `documentos`; chave composta `(doc_id, secao)` e `texto` em `chunks`), integridade referencial (chunks orfaos ou documentos sem chunks) e dominio valido de `status` (`vigente`, `revogada`).
@@ -396,14 +390,14 @@ A coluna `status` foi escolhida como chave de particao pelo padrao de consulta d
 
 ### Falha de qualidade detectada, tratada e revalidada
 
-- **Deteccao (1a execucao de `src/qualidade_reconciliacao.py`):** as verificacoes de contagem, nulos/vazios e duplicidade passaram sem erros, mas a Verificacao 4 (Schema) acusou `1` falha real:
-  - `documentos.vigencia_inicio: tipo esperado 'date', encontrado 'string'` (tanto no Glue Data Catalog quanto no arquivo `documentos.parquet`).
-- **Causa-raiz:** na carga inicial da Parte 2, `src/etl_raw_to_trusted.py` leu `metadados.csv` com `dtype=str` para preservar strings sem conversao implicita, fazendo com que datas no padrao ISO (`YYYY-MM-DD`, como `2026-02-01` e `2024-03-01`) fossem persistidas como `string`, impedindo filtros e ordenacoes temporais nativas no Athena.
-- **Tratamento aplicado:**
+* **Deteccao (1a execucao de `src/qualidade_reconciliacao.py`):** as verificacoes de contagem, nulos/vazios e duplicidade passaram sem erros, mas a Verificacao 4 (Schema) acusou `1` falha real:
+  * `documentos.vigencia_inicio: tipo esperado 'date', encontrado 'string'` (tanto no Glue Data Catalog quanto no arquivo `documentos.parquet`).
+* **Causa-raiz:** na carga inicial da Parte 2, `src/etl_raw_to_trusted.py` leu `metadados.csv` com `dtype=str` para preservar strings sem conversao implicita, fazendo com que datas no padrao ISO (`YYYY-MM-DD`, como `2026-02-01` e `2024-03-01`) fossem persistidas como `string`, impedindo filtros e ordenacoes temporais nativas no Athena.
+* **Tratamento aplicado:**
   1. Atualizacao de `src/etl_raw_to_trusted.py` para validar e converter `vigencia_inicio` com `pd.to_datetime(..., format="%Y-%m-%d", errors="raise").dt.date` e gravar `documentos.parquet` com schema fisico explicito do PyArrow (`pa.date32()`). A coluna `versao` foi mantida intencionalmente como `string` por representar versionamento semantico.
   2. Atualizacao do tipo de `vigencia_inicio` para `date` diretamente no AWS Glue Data Catalog (`horizonte_tech_db.documentos`), sem custo adicional de reexecucao do Glue Crawler.
   3. Validacao de leitura temporal nativa no Amazon Athena v3 com filtro `WHERE vigencia_inicio >= DATE '2026-01-01'`: `11` linhas retornadas (todos os documentos vigentes; `POL-004` de `2024-03-01` filtrado corretamente), Time in queue `109 ms`, Run time `390 ms`, Data scanned `0.79 KB`.
-- **Revalidacao (2a execucao de `src/qualidade_reconciliacao.py`):** `RESULTADO FINAL: TODAS AS VERIFICACOES APROVADAS (0 FALHAS)`, com `vigencia_inicio` confirmada como `date` no Glue Data Catalog e `date32[day]` no Parquet.
+* **Revalidacao (2a execucao de `src/qualidade_reconciliacao.py`):** `RESULTADO FINAL: TODAS AS VERIFICACOES APROVADAS (0 FALHAS)`, com `vigencia_inicio` confirmada como `date` no Glue Data Catalog e `date32[day]` no Parquet.
 
 ### Resumo das 4 verificacoes de qualidade (pos-tratamento)
 
@@ -434,29 +428,27 @@ A coluna `status` foi escolhida como chave de particao pelo padrao de consulta d
 | FAQ-001 | vigente | 6 | 6 | 0 |
 | **Total** | **12 documentos** | **46** | **46** | **0** |
 
-- **Conclusao da reconciliacao:** nao houve perda, truncamento ou duplicacao de registros entre a origem (`raw/`) e o destino (`trusted/`). A diferenca e `0` tanto no total de documentos (`12` x `12`) quanto no total de secoes (`46` x `46`).
-
----
+* **Conclusao da reconciliacao:** nao houve perda, truncamento ou duplicacao de registros entre a origem (`raw/`) e o destino (`trusted/`). A diferenca e `0` tanto no total de documentos (`12` x `12`) quanto no total de secoes (`46` x `46`).
 
 ## Parte 4: Assistente no Amazon Bedrock
 
 ### Configuracao da migracao
 
-- Origem dos dados: leitura direta de `raw/metadados.csv` e dos 12 arquivos `.md` no bucket `horizonte-tech-datalake-839937205416` (`us-east-1`), sem copia local do corpus (`src/core/data_loader.py`).
-- Preservacao da busca: `src/core/search.py` (`buscar()`), `src/core/chunking.py` (46 chunks) e `src/core/indexing.py` (matriz TF-IDF `46 x 328`) mantidos inalterados em relacao ao Bootcamp, preservando a regra de vigencia que exclui `POL-004` do ranqueamento.
-- Modelo generativo no Amazon Bedrock: `amazon.nova-micro-v1:0` (API `converse`, `temperature=0.0`, `maxTokens=250`, regiao `us-east-1`).
-- Regra de corte e acessibilidade: `THRESHOLD_ESCOLHIDO = 0.30` mantido em `src/core/responder.py`; abaixo do limiar, o modelo nao e invocado e o assistente devolve `STATUS: nao_encontrado` no formato acessivel de 5 campos (`PERGUNTA`, `RESPOSTA`, `FONTE`, `SCORE`, `STATUS`).
-- Preco de referencia On-Demand (`us-east-1`): `US$ 0.035` por 1 milhao de tokens de entrada e `US$ 0.140` por 1 milhao de tokens de saida.
+* Origem dos dados: leitura direta de `raw/metadados.csv` e dos 12 arquivos `.md` no bucket `horizonte-tech-datalake-839937205416` (`us-east-1`), sem copia local do corpus (`src/core/data_loader.py`).
+* Preservacao da busca: `src/core/search.py` (`buscar()`), `src/core/chunking.py` (46 chunks) e `src/core/indexing.py` (matriz TF-IDF `46 x 328`) mantidos inalterados em relacao ao Bootcamp, preservando a regra de vigencia que exclui `POL-004` do ranqueamento.
+* Modelo generativo no Amazon Bedrock: `amazon.nova-micro-v1:0` (API `converse`, `temperature=0.0`, `maxTokens=250`, regiao `us-east-1`).
+* Regra de corte e acessibilidade: `THRESHOLD_ESCOLHIDO = 0.30` mantido em `src/core/responder.py`; abaixo do limiar, o modelo nao e invocado e o assistente devolve `STATUS: nao_encontrado` no formato acessivel de 5 campos (`PERGUNTA`, `RESPOSTA`, `FONTE`, `SCORE`, `STATUS`).
+* Preco de referencia On-Demand (`us-east-1`): `US$ 0.035` por 1 milhao de tokens de entrada e `US$ 0.140` por 1 milhao de tokens de saida.
 
 ### Resumo de metricas e validacoes
 
-- Perguntas executadas: `10` (`perguntas_gabarito.csv`) nas versoes `extrativa` e `gerada` (`src/main.py` e `src/core/evaluation.py`).
-- Chamadas ao Amazon Bedrock: `9` de `10` perguntas (`P10` bloqueada pelo threshold sem invocar o modelo).
-- Tokens consumidos (versao gerada): `1.939` entrada + `318` saida = `2.257` tokens totais.
-- Custo total estimado (versao gerada): `US$ 0.000112` (media de `US$ 0.000012` por chamada ao Bedrock).
-- Latencia media (10 perguntas): `4.51 ms` (extrativa) vs `472.56 ms` (gerada; `524.79 ms` considerando apenas as 9 chamadas ao Bedrock, com `P01` em `1045.67 ms` devido a abertura inicial da conexao TLS).
-- Regra de vigencia (`POL-004`): confirmada — `P02` recuperou `POL-005` (`score 0.53`), ignorando `POL-004`.
-- Validacao `P10`: **APROVADA** — `score 0.21` (< `0.30`), `chamou_bedrock = Nao`, `0` tokens, custo `US$ 0.000000`, latencia `2.56 ms`, `STATUS: nao_encontrado`.
+* Perguntas executadas: `10` (`perguntas_gabarito.csv`) nas versoes `extrativa` e `gerada` (`src/main.py` e `src/core/evaluation.py`).
+* Chamadas ao Amazon Bedrock: `9` de `10` perguntas (`P10` bloqueada pelo threshold sem invocar o modelo).
+* Tokens consumidos (versao gerada): `1.939` entrada + `318` saida = `2.257` tokens totais.
+* Custo total estimado (versao gerada): `US$ 0.000112` (media de `US$ 0.000012` por chamada ao Bedrock).
+* Latencia media (10 perguntas): `4.51 ms` (extrativa) vs `472.56 ms` (gerada; `524.79 ms` considerando apenas as 9 chamadas ao Bedrock, com `P01` em `1045.67 ms` devido a abertura inicial da conexao TLS).
+* Regra de vigencia (`POL-004`): confirmada — `P02` recuperou `POL-005` (`score 0.53`), ignorando `POL-004`.
+* Validacao `P10`: **APROVADA** — `score 0.21` (< `0.30`), `chamou_bedrock = Nao`, `0` tokens, custo `US$ 0.000000`, latencia `2.56 ms`, `STATUS: nao_encontrado`.
 
 ### Tabela comparativa por pergunta (extrativa vs gerada)
 
@@ -676,3 +668,47 @@ FONTE: nenhuma
 SCORE: 0.21
 STATUS: nao_encontrado
 ```
+
+## Parte 5: Custo e operacao
+
+### Estimativa de custo mensal (regiao `us-east-1`, sem Free Tier)
+
+* **Premissas de uso adotadas (cenario operacional mensal da Horizonte Tech):**
+  * **Amazon S3 (Standard):** `1 GB` armazenado entre `raw/`, `trusted/` e `refined/`, `1.000` requisicoes `PUT/COPY/POST/LIST` e `10.000` requisicoes `GET` por mes.
+  * **AWS Lambda:** arquitetura `x86_64`, `128 MB` de memoria (`0,125 GB`), `500` invocacoes/mes com duracao media de `600 ms` (`37,50 GB-segundos`, calibrado pela duracao real medida de `591 ms`).
+  * **AWS Glue (Crawler + Data Catalog):** `1` Crawler com `2 DPUs`, executado sob demanda `4` vezes/mes (1 vez por semana apenas quando houver mudanca estrutural), considerando o minimo faturavel de `10 min` por execucao (`1,3333 DPU-horas/mes`); Data Catalog dentro da faixa gratuita (ate 1 milhao de objetos e requisicoes).
+  * **Amazon Athena:** `100` consultas SQL/mes com minimo faturavel de `10 MB` por consulta (`1.000 MB` = `0,001 TB` faturados/mes).
+  * **Amazon Bedrock (`amazon.nova-micro-v1:0` On-Demand):** `2.000` perguntas validas/mes (perguntas abaixo do threshold `0.30` nao invocam o modelo), com media medida arredondada de `220` tokens de entrada e `40` tokens de saida (`440.000` tokens in + `80.000` tokens out).
+  * **Amazon CloudWatch Logs:** `0,10 GB/mes` de ingestao de logs (Lambda + Glue Crawler) e `0,10 GB` armazenados.
+
+| Servico AWS (`us-east-1`) | Tarifa de referencia | Volume mensal estimado | Custo mensal (USD) |
+| :--- | :--- | :--- | ---: |
+| Amazon S3 (Standard) | US$ 0,023/GB + US$ 0,005/1k PUT + US$ 0,0004/1k GET | 1 GB + 1.000 PUT + 10.000 GET | US$ 0,0320 |
+| AWS Lambda | US$ 0,20/1M req + US$ 0,0000166667/GB-s | 500 req + 37,50 GB-s | US$ 0,0007 |
+| AWS Glue (Crawler) | US$ 0,44/DPU-hora (min. 10 min/execucao) | 4 execucoes x 2 DPUs x 10 min (1,3333 DPU-h) | US$ 0,5867 |
+| Amazon Athena | US$ 5,00/TB varrido (min. 10 MB/consulta) | 100 consultas x 10 MB (1.000 MB) | US$ 0,0050 |
+| Amazon Bedrock (Nova Micro) | US$ 0,035/1M in + US$ 0,14/1M out | 440.000 in + 80.000 out | US$ 0,0266 |
+| Amazon CloudWatch Logs | US$ 0,50/GB ingestao + US$ 0,03/GB armaz. | 0,10 GB in + 0,10 GB armaz. | US$ 0,0530 |
+| **Total mensal estimado** | **Cenario conservador (sem Free Tier)** | — | **US$ 0,7040 (~US$ 0,70/mes)** |
+
+* **Analise de custo:** a estimativa mensal de **US$ 0,70/mes** (~US$ 8,45/ano) fica **85,9% abaixo** do limite mensal de US$ 5,00 da conta do programa. O **AWS Glue Crawler** concentra **83,3%** do custo estimado (`US$ 0,59/mes`), reforçando a decisao de executa-lo apenas sob demanda quando o schema mudar.
+* **Gasto real observado no painel AWS Cost Management antes da limpeza:** `US$ 0,54` acumulados no mes (`US$ 0,42` de AWS Config gerenciado pela conta-matriz, `US$ 0,06` de impostos/Tax, `US$ 0,05` de AWS Glue e `< US$ 0,01` combinados entre S3, Athena e Bedrock).
+
+### Localizacao dos logs de cada componente
+
+* **AWS Lambda (`horizonte-ingestao-raw`):** Amazon CloudWatch Logs, log group `/aws/lambda/horizonte-ingestao-raw` (eventos de ingestao, hash SHA-256, status de idempotencia, duracao e memoria).
+* **AWS Glue Crawler (`horizonte-crawler-trusted`):** Amazon CloudWatch Logs, log group `/aws-glue/crawlers`, stream `horizonte-crawler-trusted` (descoberta de tabelas/particoes e eventuais erros de leitura).
+* **Amazon Athena:** historico de execucoes no console do Athena (**Recent queries**, com estado, tempo de execucao e dados varridos) e arquivos `.csv`/`.metadata` gravados em `s3://horizonte-tech-datalake-839937205416/refined/athena-results/`.
+* **Amazon S3:** operacoes de plano de controle registradas no AWS CloudTrail da conta; Server Access Logging e Data Events mantidos desativados para evitar custo extra de armazenamento e ingestao de logs.
+* **Amazon Bedrock:** Model Invocation Logging no CloudWatch/S3 mantido desativado por padrao para evitar custo adicional; metricas operacionais (`inputTokens`, `outputTokens`, custo estimado e latencia em ms) registradas diretamente pela aplicacao (`src/core/responder.py` e `src/core/evaluation.py`).
+
+### Lista de recursos removidos na AWS (`us-east-1`)
+
+Todos os recursos criados exclusivamente para este desafio foram removidos apos a validacao e coleta das evidencias, preservando intactos os recursos administrativos da conta-matriz (`AlunoAdmin` e AWS Config):
+
+1. **AWS Glue:** crawler `horizonte-crawler-trusted`, tabelas `documentos` e `chunks` e database `horizonte_tech_db`.
+2. **Amazon S3:** notificacao de evento em `raw/`, todos os objetos das zonas `raw/`, `trusted/` e `refined/` (esvaziamento completo) e o bucket `horizonte-tech-datalake-839937205416`.
+3. **AWS Lambda:** funcao `horizonte-ingestao-raw`.
+4. **AWS IAM:** role `horizonte-role-lambda-ingestao`, politica gerenciada pelo cliente `horizonte-policy-lambda-ingestao` e role criada para o Glue Crawler (`AWSGlueServiceRole-...`).
+5. **Amazon CloudWatch Logs:** log group `/aws/lambda/horizonte-ingestao-raw` (e registros do crawler em `/aws-glue/crawlers`).
+6. **Amazon Athena e Amazon Bedrock:** servicos sob demanda sem recursos provisionados parados; resultados persistidos do Athena removidos junto com o bucket S3.
